@@ -160,7 +160,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px}
   <header>
     <div class="brand">Clovers Virtual Assistance · Your partner in productivity</div>
     <h1>How many virtual assistants does your practice need?</h1>
-    <p class="lead">Your team is built around two roles: <strong>VA 1, a practice manager</strong> who supervises the front line and runs the back office, and <strong>VA 2, a front liner</strong> who handles patients, bookings and the phones. Go through both tabs, switch on the tasks you want off your plate, and answer one quick question for each. Rough numbers are fine. Your totals update at the top as you go.</p>
+    <p class="lead">Your team is built around two roles: <strong>VA 1, a practice manager</strong> who oversees the VA team and keeps operations running smoothly, and <strong>VA 2, a front liner</strong> who handles patients, bookings and the phones. Go through both tabs, switch on the tasks you want off your plate, and answer one quick question for each. Rough numbers are fine. Your totals update at the top as you go.</p>
   </header>
 
   <div class="strip" aria-label="Your recommended team">
@@ -223,52 +223,38 @@ const FIELDS = {
   dme:        {label:'Durable medical equipment (DME) orders per week', min:0, max:100, step:1, val:8},
   execs:      {label:'Doctors or leaders who need calendar support', min:1, max:10, step:1, val:2},
   bdHrs:      {label:'Hours a week of business development follow-up', min:0, max:20, step:1, val:4},
+  otherHrs:   {label:'Hours a week on other tasks from upper management', min:0, max:20, step:1, val:4},
   commsHrs:   {label:'Hours a day on internal communications', min:0.5, max:4, step:0.5, val:0.5},
-  supHrs:     {label:'Hours a week supervising the front line and reporting to you', min:1, max:20, step:1, val:5},
+  supHrs:     {label:'Hours a week managing and overseeing the VA team', min:1, max:20, step:1, val:5},
 };
 const PAYER = {medicare:'mostly Medicare', mix:'a mix of payers', managed:'mostly insurance / Medicaid'};
 const f1 = n => (Math.round(n*10)/10).toLocaleString('en-US');
 
 const GROUPS = [
-  {id:'manager', name:'VA 1 · Practice manager', role:'Practice manager', desc:'A supervisory VA who leads the front liner, runs the back office and supports the owners.'},
+  {id:'manager', name:'VA 1 · Practice manager', role:'Practice manager', desc:'A supervisory VA who manages the VA team and keeps operations running smoothly for upper management.'},
   {id:'front',   name:'VA 2 · Front liner',      role:'Front liner',      desc:'The first voice and face of your practice: intake, bookings and the phones.'},
 ];
 /* rate = hourly rate from the Clovers rate card. */
 const TASKS = [
   // VA 1 · Practice manager (supervisory)
-  {id:'supervise', g:'manager', short:'Team supervision', name:'Front line supervision & practice reports', desc:'Train and check in with the front liner, review their work, cover gaps and send you a weekly practice report.', rate:14, on:true,
+  {id:'supervise', g:'manager', short:'VA management', name:'VA management', desc:'Oversee the VA team’s performance and values: train and check in with the front liner, review their work, cover gaps and report back to you.', rate:14, on:true,
     fields:['supHrs'], hours:s=>s.supHrs,
     calc:s=>`${s.supHrs} hrs a week`},
   {id:'sched', g:'manager', short:'Schedule management', name:'Schedule management', desc:'Build provider and visit schedules, handle changes and follow up on missed visits.', rate:12, on:true,
     fields:['clinicians'], hours:s=>s.clinicians*5*15/60 + s.clinicians*1.5*10/60,
     calc:s=>`${s.clinicians} clinicians × 5 schedule changes × 15 min = ${f1(s.clinicians*5*15/60)} hrs, plus ${s.clinicians} × 1.5 missed visits × 10 min = ${f1(s.clinicians*1.5*10/60)} hrs`},
-  {id:'auths', g:'manager', short:'Authorizations', name:'Authorizations', desc:'Submit, track and follow up on authorizations and reauthorizations so visits get paid.', rate:14, on:true,
-    fields:['census'], payer:true, hours:s=>s.census*CFG.authsPerPatientMonth[s.payer]/WPM*40/60,
-    calc:s=>`${s.census} patients × ${CFG.authsPerPatientMonth[s.payer]} auths a month (${PAYER[s.payer]}) = ${f1(s.census*CFG.authsPerPatientMonth[s.payer])} a month ÷ 4.33 = ${f1(s.census*CFG.authsPerPatientMonth[s.payer]/WPM)} a week × 40 min each`},
-  {id:'billing', g:'manager', short:'Billing', name:'Billing coordination', desc:'Prepare and submit claims, post payments and follow up on denials and unpaid balances.', rate:14, on:false,
-    fields:['claims'], hours:s=>s.claims*5/60,
-    calc:s=>`${s.claims} visits or claims a week × 5 min each`},
-  {id:'hr', g:'manager', short:'Payroll, HR & credentialing', name:'Payroll, HR & credentialing', desc:'Process timesheets and payroll, keep staff files current and track licenses and credentialing.', rate:13, on:false,
-    fields:['staffN'], hours:s=>s.staffN*20/60,
-    calc:s=>`${s.staffN} people on payroll × 20 min each a week`},
-  {id:'orders', g:'manager', short:'Orders & results', name:'Orders and results routing', desc:'Send orders out, track them, and route incoming results to the right provider (administrative routing only).', rate:13, on:false,
-    fields:['orders'], hours:s=>s.orders*6/60,
-    calc:s=>`${s.orders} orders and results a week × 6 min each`},
-  {id:'charts', g:'manager', short:'Chart reminders', name:'Chart-completion reminders', desc:'Track open charts and remind providers to finish and sign their notes.', rate:13, on:false,
-    fields:['clinicians'], hours:s=>s.clinicians*15/60,
-    calc:s=>`${s.clinicians} clinicians × 15 min of chart tracking each a week`},
-  {id:'dme', g:'manager', short:'DME orders', name:'Durable medical equipment (DME) orders', desc:'Prepare DME orders, collect documentation and follow up with suppliers.', rate:13, on:false,
-    fields:['dme'], hours:s=>s.dme*20/60,
-    calc:s=>`${s.dme} DME orders a week × 20 min each`},
   {id:'calendar', g:'manager', short:'Calendar & meetings', name:'Calendar and meeting requests', desc:'Manage calendars, book meetings and handle meeting requests for your doctors or leaders.', rate:12, on:false,
     fields:['execs'], hours:s=>s.execs*3,
     calc:s=>`${s.execs} people supported × 3 hrs each a week`},
   {id:'bd', g:'manager', short:'Business development', name:'Business development follow-up', desc:'Follow up with referral sources, partners and leads so opportunities don’t go cold.', rate:12, on:false,
     fields:['bdHrs'], hours:s=>s.bdHrs,
     calc:s=>`${s.bdHrs} hrs a week`},
-  {id:'comms', g:'manager', short:'Internal comms', name:'Internal communications', desc:'Send staff updates, take meeting notes and keep everyone informed.', rate:12, on:false,
+  {id:'comms', g:'manager', short:'Internal comms', name:'Internal communications', desc:'Send staff updates, take meeting notes and keep everyone informed.', rate:12, on:true,
     fields:['commsHrs'], hours:s=>s.commsHrs*5,
     calc:s=>`${s.commsHrs} hrs a day × 5 workdays`},
+  {id:'other', g:'manager', short:'Upper management requests', name:'Other tasks from upper management', desc:'Any other tasks upper management assigns to keep operations running smoothly.', rate:12, on:true,
+    fields:['otherHrs'], hours:s=>s.otherHrs,
+    calc:s=>`${s.otherHrs} hrs a week`},
   // VA 2 · Front liner
   {id:'intake', g:'front', short:'Intake & registration', name:'Patient intake & registration', desc:'Register new patients, collect documents and verify insurance eligibility.', rate:13, on:true,
     fields:['referrals'], hours:s=>s.referrals/WPM*55/60,
