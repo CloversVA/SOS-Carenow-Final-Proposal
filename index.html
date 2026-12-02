@@ -135,8 +135,8 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px}
 @media (max-width:520px){ h1{font-size:27px} .bignum{font-size:34px} }
 
 /* role strip */
-.strip-inner{grid-template-columns:repeat(4,minmax(0,1fr))}
-@media (max-width:900px){ .strip-inner{grid-template-columns:repeat(2,minmax(0,1fr))} }
+.strip-inner{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:520px){ .strip-inner{grid-template-columns:1fr} }
 .sum .lines{display:flex;flex-direction:column;gap:1px;margin-top:4px;font-size:12.5px;font-variant-numeric:tabular-nums}
 .sum .lines span{display:flex;justify-content:space-between;gap:8px;color:var(--ink)}
 .sum .lines span em{font-style:normal;color:var(--muted)}
@@ -160,7 +160,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px}
   <header>
     <div class="brand">Clovers Virtual Assistance · Your partner in productivity</div>
     <h1>How many virtual assistants does your practice need?</h1>
-    <p class="lead">For home health agency owners, clinic owners and practice managers. Go through the four tabs, switch on the tasks you want off your plate, and answer one quick question for each. Rough numbers are fine. Your totals update at the top as you go.</p>
+    <p class="lead">Your team is built around two roles: <strong>VA 1, a practice manager</strong> who oversees the VA team and keeps operations running smoothly, and <strong>VA 2, a front liner</strong> who handles patients, bookings and the phones. Go through both tabs, switch on the tasks you want off your plate, and answer one quick question for each. Rough numbers are fine. Your totals update at the top as you go.</p>
   </header>
 
   <div class="strip" aria-label="Your recommended team">
@@ -192,10 +192,11 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px}
         <div><div class="k">Hours back to your team</div><div class="v" id="hoursBack">—</div><div class="k">per week</div></div>
         <div><div class="k">Monthly investment</div><div class="v" id="monthly">—</div><div class="k" id="weekly">—</div></div>
       </div>
+      <div class="team" id="team"></div>
       <div class="busy" id="busy"></div>
       <div class="promo" id="promo"></div>
       <a class="cta" href="https://cloversva.org/contact.html#book" target="_blank" rel="noopener">Book a free discovery call</a>
-      <p class="fine">Tasks share VAs, so your total team can be smaller than the per-task numbers added up. Each VA works 40 paid hours a week, planned at about 85% busy to leave room for training and busy days. We confirm your volumes on the discovery call and review staffing after 30 days.</p>
+      <p class="fine">Each role gets at least one dedicated VA: VA 1 (practice manager) supervises and supports VA 2 (front liner). Clinical (RN) support is not part of this plan and can be added later. Each VA works 40 paid hours a week, planned at about 85% busy to leave room for training and busy days. We confirm your volumes on the discovery call and review staffing after 30 days.</p>
       <p class="fine">cloversva.org/contact.html#book · support@cloverva.org</p>
     </aside>
   </div>
@@ -205,7 +206,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px}
 /* ===== Assumptions: adjust these to match what Clovers sees with real clients ===== */
 const CFG = { paidHours:40, targetBusy:0.85, step:0.5, introUntil:'Dec 31, 2026',
   authsPerPatientMonth:{medicare:0.2, mix:0.6, managed:1.0} };
-const INTRO = {admin:10, rn:12};
+const INTRO = {admin:10};
 const WPM = 52/12; // weeks per month
 
 /* Questions. Shared ones (e.g. active patients) stay in sync across tasks. */
@@ -222,24 +223,43 @@ const FIELDS = {
   dme:        {label:'Durable medical equipment (DME) orders per week', min:0, max:100, step:1, val:8},
   execs:      {label:'Doctors or leaders who need calendar support', min:1, max:10, step:1, val:2},
   bdHrs:      {label:'Hours a week of business development follow-up', min:0, max:20, step:1, val:4},
+  otherHrs:   {label:'Hours a week on other tasks from upper management', min:0, max:20, step:1, val:4},
   commsHrs:   {label:'Hours a day on internal communications', min:0.5, max:4, step:0.5, val:0.5},
+  supHrs:     {label:'Hours a week managing and overseeing the VA team', min:1, max:20, step:1, val:5},
 };
 const PAYER = {medicare:'mostly Medicare', mix:'a mix of payers', managed:'mostly insurance / Medicaid'};
 const f1 = n => (Math.round(n*10)/10).toLocaleString('en-US');
 
 const GROUPS = [
-  {id:'front',    name:'Front desk',              desc:'The first voice and face of your practice: intake, bookings and the phones.'},
-  {id:'billing',  name:'Billing, HR & scheduling',desc:'Back-office work that keeps you paid, staffed and on schedule.'},
-  {id:'clinical', name:'Clinical (RN)',           desc:'Clinical support handled by a licensed RN.'},
-  {id:'exec',     name:'Executive assistant',     desc:'Support for the owners and doctors running the practice.'},
+  {id:'manager', name:'VA 1 · Practice manager', role:'Practice manager', desc:'A supervisory VA who manages the VA team and keeps operations running smoothly for upper management.'},
+  {id:'front',   name:'VA 2 · Front liner',      role:'Front liner',      desc:'The first voice and face of your practice: intake, bookings and the phones.'},
 ];
-/* rate = hourly rate from the Clovers rate card (non-RN or RN). */
+/* rate = hourly rate from the Clovers rate card. */
 const TASKS = [
-  // Front desk
+  // VA 1 · Practice manager (supervisory)
+  {id:'supervise', g:'manager', short:'VA management', name:'VA management', desc:'Oversee the VA team’s performance and values: train and check in with the front liner, review their work, cover gaps and report back to you.', rate:14, on:true,
+    fields:['supHrs'], hours:s=>s.supHrs,
+    calc:s=>`${s.supHrs} hrs a week`},
+  {id:'sched', g:'manager', short:'Schedule management', name:'Schedule management', desc:'Build provider and visit schedules, handle changes and follow up on missed visits.', rate:12, on:true,
+    fields:['clinicians'], hours:s=>s.clinicians*5*15/60 + s.clinicians*1.5*10/60,
+    calc:s=>`${s.clinicians} clinicians × 5 schedule changes × 15 min = ${f1(s.clinicians*5*15/60)} hrs, plus ${s.clinicians} × 1.5 missed visits × 10 min = ${f1(s.clinicians*1.5*10/60)} hrs`},
+  {id:'calendar', g:'manager', short:'Calendar & meetings', name:'Calendar and meeting requests', desc:'Manage calendars, book meetings and handle meeting requests for your doctors or leaders.', rate:12, on:false,
+    fields:['execs'], hours:s=>s.execs*3,
+    calc:s=>`${s.execs} people supported × 3 hrs each a week`},
+  {id:'bd', g:'manager', short:'Business development', name:'Business development follow-up', desc:'Follow up with referral sources, partners and leads so opportunities don’t go cold.', rate:12, on:false,
+    fields:['bdHrs'], hours:s=>s.bdHrs,
+    calc:s=>`${s.bdHrs} hrs a week`},
+  {id:'comms', g:'manager', short:'Internal comms', name:'Internal communications', desc:'Send staff updates, take meeting notes and keep everyone informed.', rate:12, on:true,
+    fields:['commsHrs'], hours:s=>s.commsHrs*5,
+    calc:s=>`${s.commsHrs} hrs a day × 5 workdays`},
+  {id:'other', g:'manager', short:'Upper management requests', name:'Other tasks from upper management', desc:'Any other tasks upper management assigns to keep operations running smoothly.', rate:12, on:true,
+    fields:['otherHrs'], hours:s=>s.otherHrs,
+    calc:s=>`${s.otherHrs} hrs a week`},
+  // VA 2 · Front liner
   {id:'intake', g:'front', short:'Intake & registration', name:'Patient intake & registration', desc:'Register new patients, collect documents and verify insurance eligibility.', rate:13, on:true,
     fields:['referrals'], hours:s=>s.referrals/WPM*55/60,
     calc:s=>`${s.referrals} new patients a month ÷ 4.33 weeks = ${f1(s.referrals/WPM)} a week × 55 min each`},
-  {id:'bookings', g:'front', short:'Scheduling', name:'Scheduling', desc:'Book, confirm and reschedule appointments.', rate:12, on:true,
+  {id:'bookings', g:'front', short:'Scheduling', name:'Appointment scheduling', desc:'Book, confirm and reschedule appointments.', rate:12, on:true,
     fields:['bookings'], hours:s=>s.bookings*5*5/60,
     calc:s=>`${s.bookings} appointments a day × 5 days × 5 min each`},
   {id:'phones', g:'front', short:'Calls & inbox', name:'Calls, voicemails & the patient inbox', desc:'Answer and route calls, return voicemails and keep the patient inbox clear.', rate:12, on:true,
@@ -248,42 +268,6 @@ const TASKS = [
   {id:'saturday', g:'front', short:'Saturday coverage', name:'Saturday coverage', desc:'Front desk coverage on Saturdays (for example 8 AM to 12 PM).', rate:12, on:false,
     fields:['satHrs'], hours:s=>s.satHrs,
     calc:s=>`${s.satHrs} hrs every Saturday`},
-  // Billing, HR & scheduling
-  {id:'billing', g:'billing', short:'Billing', name:'Billing coordination', desc:'Prepare and submit claims, post payments and follow up on denials and unpaid balances.', rate:14, on:false,
-    fields:['claims'], hours:s=>s.claims*5/60,
-    calc:s=>`${s.claims} visits or claims a week × 5 min each`},
-  {id:'hr', g:'billing', short:'Payroll, HR & credentialing', name:'Payroll, HR & credentialing', desc:'Process timesheets and payroll, keep staff files current and track licenses and credentialing.', rate:13, on:false,
-    fields:['staffN'], hours:s=>s.staffN*20/60,
-    calc:s=>`${s.staffN} people on payroll × 20 min each a week`},
-  {id:'sched', g:'billing', short:'Schedule management', name:'Schedule management', desc:'Build provider and visit schedules, handle changes and follow up on missed visits.', rate:12, on:true,
-    fields:['clinicians'], hours:s=>s.clinicians*5*15/60 + s.clinicians*1.5*10/60,
-    calc:s=>`${s.clinicians} clinicians × 5 schedule changes × 15 min = ${f1(s.clinicians*5*15/60)} hrs, plus ${s.clinicians} × 1.5 missed visits × 10 min = ${f1(s.clinicians*1.5*10/60)} hrs`},
-  {id:'auths', g:'billing', short:'Authorizations', name:'Authorizations', desc:'Submit, track and follow up on authorizations and reauthorizations so visits get paid.', rate:14, on:true,
-    fields:['census'], payer:true, hours:s=>s.census*CFG.authsPerPatientMonth[s.payer]/WPM*40/60,
-    calc:s=>`${s.census} patients × ${CFG.authsPerPatientMonth[s.payer]} auths a month (${PAYER[s.payer]}) = ${f1(s.census*CFG.authsPerPatientMonth[s.payer])} a month ÷ 4.33 = ${f1(s.census*CFG.authsPerPatientMonth[s.payer]/WPM)} a week × 40 min each`},
-  // Clinical (RN)
-  {id:'orders', g:'clinical', rn:true, short:'Orders & results', name:'Orders and results routing', desc:'Send orders out, track them, and route incoming results to the right provider.', rate:15, on:false,
-    fields:['orders'], hours:s=>s.orders*6/60,
-    calc:s=>`${s.orders} orders and results a week × 6 min each`},
-  {id:'charts', g:'clinical', rn:true, short:'Chart reminders', name:'Chart-completion reminders', desc:'Track open charts and remind providers to finish and sign their notes.', rate:15, on:false,
-    fields:['clinicians'], hours:s=>s.clinicians*15/60,
-    calc:s=>`${s.clinicians} clinicians × 15 min of chart tracking each a week`},
-  {id:'dme', g:'clinical', rn:true, short:'DME orders', name:'Durable medical equipment (DME) orders', desc:'Prepare DME orders, collect documentation and follow up with suppliers.', rate:15, on:false,
-    fields:['dme'], hours:s=>s.dme*20/60,
-    calc:s=>`${s.dme} DME orders a week × 20 min each`},
-  {id:'oasis', g:'clinical', rn:true, short:'OASIS QA', name:'OASIS & clinical QA', desc:'Review OASIS assessments and visit notes for accuracy before submission (home health).', rate:17, on:false,
-    fields:['census','referrals'], hours:s=>(s.census*7/60 + s.referrals*2/WPM)*45/60,
-    calc:s=>`${f1(s.census*7/60)} recertifications (${s.census} patients × 7 ÷ 60 days) + ${f1(s.referrals*2/WPM)} start-of-care and discharge reviews a week × 45 min each`},
-  // Executive assistant
-  {id:'calendar', g:'exec', short:'Calendar & meetings', name:'Calendar and meeting requests', desc:'Manage calendars, book meetings and handle meeting requests for your doctors or leaders.', rate:12, on:false,
-    fields:['execs'], hours:s=>s.execs*3,
-    calc:s=>`${s.execs} people supported × 3 hrs each a week`},
-  {id:'bd', g:'exec', short:'Business development', name:'Business development follow-up', desc:'Follow up with referral sources, partners and leads so opportunities don’t go cold.', rate:12, on:false,
-    fields:['bdHrs'], hours:s=>s.bdHrs,
-    calc:s=>`${s.bdHrs} hrs a week`},
-  {id:'comms', g:'exec', short:'Internal comms', name:'Internal communications', desc:'Send staff updates, take meeting notes and keep everyone informed.', rate:12, on:false,
-    fields:['commsHrs'], hours:s=>s.commsHrs*5,
-    calc:s=>`${s.commsHrs} hrs a day × 5 workdays`},
 ];
 /* ================================================================================ */
 
@@ -296,7 +280,8 @@ const money = n => '$' + Math.round(n).toLocaleString('en-US');
 const PROD = CFG.paidHours*CFG.targetBusy;
 const fte = h => h/PROD;
 const vaShort = h => { const v = fte(h); return v < 0.05 ? '<0.1 VA' : `${v.toFixed(1)} VA`; };
-const staff = h => h<=0 ? 0 : Math.max(CFG.step, Math.ceil(fte(h)/CFG.step - 1e-9)*CFG.step);
+// each role gets at least one dedicated full-time VA, then grows in half-VA steps
+const staff = h => h<=0 ? 0 : Math.max(1, Math.ceil(fte(h)/CFG.step - 1e-9)*CFG.step);
 const vaWord = v => v===1 ? '1 VA' : `${v} VAs`;
 
 /* build tabs + panels */
@@ -347,13 +332,16 @@ function render(){
   const s = state;
   const rows = TASKS.map(t=>({...t, h:t.hours(s), on:s.on[t.id]}));
   const picked = rows.filter(t=>t.on);
-  const admin = picked.filter(t=>!t.rn), rn = picked.filter(t=>t.rn);
-  const hA = admin.reduce((a,t)=>a+t.h,0), hR = rn.reduce((a,t)=>a+t.h,0);
-  const vA = staff(hA), vR = staff(hR), totV = vA+vR, totH = hA+hR;
-  const rateA = hA ? admin.reduce((a,t)=>a+t.h*t.rate,0)/hA : 0;
-  const rateR = hR ? rn.reduce((a,t)=>a+t.h*t.rate,0)/hR : 0;
-  const weekly = vA*CFG.paidHours*rateA + vR*CFG.paidHours*rateR;
-  const weeklyIntro = vA*CFG.paidHours*INTRO.admin + vR*CFG.paidHours*INTRO.rn;
+  const roles = GROUPS.map(g=>{
+    const on = picked.filter(t=>t.g===g.id);
+    const h = on.reduce((a,t)=>a+t.h,0);
+    const v = staff(h);
+    const rate = h ? on.reduce((a,t)=>a+t.h*t.rate,0)/h : 0;
+    return {...g, on, h, v, rate};
+  });
+  const totH = roles.reduce((a,r)=>a+r.h,0), totV = roles.reduce((a,r)=>a+r.v,0);
+  const weekly = roles.reduce((a,r)=>a+r.v*CFG.paidHours*r.rate,0);
+  const weeklyIntro = totV*CFG.paidHours*INTRO.admin;
 
   // grand total
   $('#gNum').textContent = totV ? vaWord(totV) : 'Switch on a task';
@@ -362,11 +350,10 @@ function render(){
 
   // role strip: each role with its switched-on tasks and VA per task
   $('#strip').innerHTML = GROUPS.map((g,i)=>{
-    const on = rows.filter(t=>t.g===g.id && t.on);
-    const gh = on.reduce((a,t)=>a+t.h,0);
+    const r = roles[i], on = r.on;
     return `<button type="button" class="sum ${on.length?'':'off'} ${i===s.tab?'current':''}" data-jump="${i}">
       <span class="t">${g.name}</span>
-      <span class="v">${on.length ? vaShort(gh) : 'Not needed'}</span>
+      <span class="v">${on.length ? `${vaWord(r.v)} · ${Math.round(r.h)} hrs/wk` : 'Not needed'}</span>
       ${on.length ? `<span class="lines">${on.map(t=>`<span>${t.short}<em>${vaShort(t.h).replace(' VA','')}</em></span>`).join('')}</span>` : `<span class="h">Tap to choose tasks</span>`}
     </button>`;
   }).join('');
@@ -400,13 +387,10 @@ function render(){
   } else {
     steps.push(`Add up the tasks you switched on: ${picked.map(t=>`${t.short} ${f1(t.h)}`).join(' + ')} = <strong>${f1(totH)} hrs of work a week</strong>.`);
     steps.push(`One VA works ${CFG.paidHours} paid hours a week and is planned at ${Math.round(CFG.targetBusy*100)}% busy = <strong>${PROD} productive hours</strong>. The rest covers breaks, training, meetings and busy days.`);
-    if (hA) steps.push(`Non-clinical tasks: ${f1(hA)} hrs ÷ ${PROD} = ${fte(hA).toFixed(2)}, rounded up to the next half VA = <strong>${vaWord(vA)}</strong>.`);
-    if (hR) steps.push(`Clinical (RN) tasks: ${f1(hR)} hrs ÷ ${PROD} = ${fte(hR).toFixed(2)}, rounded up to the next half VA = <strong>${vR===1?'1 RN VA':vR+' RN VAs'}</strong>. These are counted separately because they need a licensed nurse.`);
+    roles.filter(r=>r.h).forEach(r=>steps.push(`${r.name}: ${f1(r.h)} hrs ÷ ${PROD} = ${fte(r.h).toFixed(2)}, rounded up (minimum one dedicated VA) = <strong>${vaWord(r.v)}</strong>.`));
     steps.push(`How busy your team will be: ${f1(totH)} hrs ÷ (${totV} × ${CFG.paidHours} paid hrs) = <strong>${Math.round(totH/(totV*CFG.paidHours)*100)}%</strong>.`);
-    const pp = [];
-    if (vA) pp.push(`${vA} non-clinical VA × ${CFG.paidHours} hrs × $${rateA.toFixed(2)}/hr (average of the task rates)`);
-    if (vR) pp.push(`${vR} RN VA × ${CFG.paidHours} hrs × $${rateR.toFixed(2)}/hr`);
-    steps.push(`Weekly cost: ${pp.join(' + ')} = <strong>${money(weekly)}/week</strong>.`);
+    const pp = roles.filter(r=>r.v).map(r=>`${r.role} ${r.v} × ${CFG.paidHours} hrs × $${r.rate.toFixed(2)}/hr`);
+    steps.push(`Weekly cost: ${pp.join(' + ')} (each role's rate is the average of its task rates) = <strong>${money(weekly)}/week</strong>.`);
     steps.push(`Monthly cost: ${money(weekly)} × 52 weeks ÷ 12 months = <strong>${money(weekly*WPM)}/month</strong>.`);
   }
   $('#howTotal').innerHTML = steps.map(x=>`<li>${x}</li>`).join('');
@@ -414,11 +398,12 @@ function render(){
 
   // result card
   if (!picked.length){
-    $('#hoursBack').textContent='—'; $('#monthly').textContent='—'; $('#weekly').textContent=''; $('#busy').innerHTML=''; $('#promo').hidden=true; return;
+    $('#hoursBack').textContent='—'; $('#monthly').textContent='—'; $('#weekly').textContent=''; $('#team').innerHTML=''; $('#busy').innerHTML=''; $('#promo').hidden=true; return;
   }
   $('#hoursBack').textContent = Math.round(totH)+' hrs';
   $('#monthly').textContent = money(weekly*WPM);
   $('#weekly').textContent = money(weekly)+' per week';
+  $('#team').innerHTML = roles.filter(r=>r.v).map(r=>`<div class="member"><div><div class="who">${r.name}</div><div class="does">${r.on.map(t=>t.short).join(', ')}</div></div><div class="n">${vaWord(r.v)}</div></div>`).join('');
   const busy = totH/(totV*CFG.paidHours);
   $('#busy').innerHTML = `<span class="pill">${Math.round(busy*100)}% busy</span><span>${busy>=0.7?'Fully used, with room for busy days.':'Extra room to take on more tasks as you grow.'}</span>`;
   $('#promo').hidden=false;
